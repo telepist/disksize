@@ -1,6 +1,6 @@
 # Makefile for DiskSize - Disk Space Analyzer TUI
 
-.PHONY: help build run clean build-all build-release run-release test test-coverage install uninstall
+.PHONY: help build run clean build-all build-release run-release test test-coverage install uninstall check-not-root
 
 # Detect OS and architecture
 # On Windows, rely on the OS / MSYSTEM environment variables so we don't need uname.
@@ -133,8 +133,20 @@ clean:
 	$(GRADLE) clean$(GRADLE_END)
 	@echo "Build artifacts cleaned"
 
-# Install binary to system
-install: build-release
+# Guard: never build as root. Running 'sudo make install' would compile as
+# root and leave root-owned files in build/, breaking later user builds.
+# Listed before build-release so it fires before any compilation happens.
+check-not-root:
+	@if [ "$$(id -u 2>/dev/null)" = "0" ] && [ -n "$$SUDO_USER" ]; then \
+		echo "Error: do not run 'sudo make install'."; \
+		echo "It builds as root and leaves root-owned files in build/."; \
+		echo "Run 'make install' (no sudo) instead - it elevates only the copy step."; \
+		exit 1; \
+	fi
+
+# Install binary to system.
+# Build runs as the invoking user; only the copy into INSTALL_DIR is elevated.
+install: check-not-root build-release
 ifeq ($(OS),Windows_NT)
   ifeq ($(INSTALL_DIR),/usr/local/bin)
 	@echo "Error: INSTALL_DIR must be set on Windows."
@@ -156,11 +168,12 @@ else
 		echo "Error: $(INSTALL_DIR) does not exist"; \
 		exit 1; \
 	fi
-	@if [ ! -w "$(INSTALL_DIR)" ]; then \
-		echo "Error: $(INSTALL_DIR) is not writable. Try: sudo make install"; \
-		exit 1; \
+	@if [ -w "$(INSTALL_DIR)" ]; then \
+		install -m 755 $(RELEASE_EXECUTABLE) $(INSTALL_DIR)/$(INSTALL_NAME); \
+	else \
+		echo "$(INSTALL_DIR) is not writable; elevating the copy step with sudo..."; \
+		sudo install -m 755 $(RELEASE_EXECUTABLE) $(INSTALL_DIR)/$(INSTALL_NAME); \
 	fi
-	@install -m 755 $(RELEASE_EXECUTABLE) $(INSTALL_DIR)/$(INSTALL_NAME)
 	@echo "Installed $(INSTALL_NAME) to $(INSTALL_DIR)/$(INSTALL_NAME)"
 	@echo "  You can now run: $(INSTALL_NAME)"
 endif
@@ -187,10 +200,11 @@ else
 		echo "Error: $(INSTALL_NAME) is not installed in $(INSTALL_DIR)"; \
 		exit 1; \
 	fi
-	@if [ ! -w "$(INSTALL_DIR)/$(INSTALL_NAME)" ]; then \
-		echo "Error: Cannot remove $(INSTALL_DIR)/$(INSTALL_NAME). Try: sudo make uninstall"; \
-		exit 1; \
+	@if [ -w "$(INSTALL_DIR)" ]; then \
+		rm -f $(INSTALL_DIR)/$(INSTALL_NAME); \
+	else \
+		echo "$(INSTALL_DIR) is not writable; elevating the remove step with sudo..."; \
+		sudo rm -f $(INSTALL_DIR)/$(INSTALL_NAME); \
 	fi
-	@rm -f $(INSTALL_DIR)/$(INSTALL_NAME)
 	@echo "Uninstalled $(INSTALL_NAME) from $(INSTALL_DIR)"
 endif
