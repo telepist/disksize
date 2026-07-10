@@ -55,6 +55,14 @@ class ScanDirectoryUseCase(
         try {
             val info = repository.getFileInfo(path)
             val node = info.getOrElse { error ->
+                // The path may have vanished since the last scan (e.g. the app/game was
+                // uninstalled out-of-band). Treat a refresh of a now-missing path as a
+                // removal rather than surfacing an error the user can't act on.
+                if (!repository.exists(path)) {
+                    store.removeNode(path)
+                    store.clearSubtreeRefresh()
+                    return
+                }
                 throw error as? Exception ?: Exception(error.message ?: "Failed to refresh $path")
             }
             if (!node.isDirectory) {

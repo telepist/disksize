@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -166,6 +167,26 @@ class ExplorerViewModelTest {
         assertNotNull(state.errorMessage)
         assertNull(state.refreshingPath)
         // Tree intact — a.txt still listed
+        assertTrue(state.browserItems.any { it.node.name == "a.txt" })
+    }
+
+    @Test
+    fun `refreshSelected removes node when path no longer exists`() = runTest {
+        addTestTree()
+        viewModel.startScan("/root")
+
+        val dirIndex = viewModel.state.value.browserItems.indexOfFirst { it.node.name == "dir" }
+        viewModel.moveSelection(dirIndex)
+
+        // Simulate an out-of-band uninstall: the directory is gone from the disk.
+        repository.delete("/root/dir")
+        viewModel.refreshSelected()
+
+        val state = viewModel.state.value
+        assertNull(state.errorMessage, "vanished path should be removed silently, not error")
+        assertNull(state.refreshingPath)
+        assertFalse(state.browserItems.any { it.node.name == "dir" }, "removed node should be gone")
+        // Remaining files preserved
         assertTrue(state.browserItems.any { it.node.name == "a.txt" })
     }
 
