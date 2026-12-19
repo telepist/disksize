@@ -178,6 +178,13 @@ class PosixFileSystemRepository : FileSystemRepository() {
         }
     }
 
+    // unlink() removes the link itself and never follows it.
+    override fun deleteSymlink(path: String) {
+        if (unlink(path) != 0) {
+            throw Exception("Failed to delete link: $path")
+        }
+    }
+
     override fun deleteDirectoryRecursive(path: String): Int {
         var deletedCount = 0
 

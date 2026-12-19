@@ -183,6 +183,20 @@ class WindowsFileSystemRepository : FileSystemRepository() {
         }
     }
 
+    override fun deleteSymlink(path: String) {
+        val attrs = GetFileAttributesW(path)
+        if (attrs == INVALID_FILE_ATTRIBUTES) {
+            throw Exception("Cannot get file info: $path")
+        }
+        // A directory junction/symlink is removed with RemoveDirectoryW, which deletes
+        // only the reparse point; DeleteFileW handles file symlinks.
+        val isDirectoryLink = (attrs and FILE_ATTRIBUTE_DIRECTORY.toUInt()) != 0u
+        val ok = if (isDirectoryLink) RemoveDirectoryW(path) else DeleteFileW(path)
+        if (ok == 0) {
+            throw Exception("Failed to delete link: $path")
+        }
+    }
+
     override fun deleteDirectoryRecursive(path: String): Int {
         var deletedCount = 0
 
@@ -206,14 +220,16 @@ class WindowsFileSystemRepository : FileSystemRepository() {
 
                     try {
                         val childNode = createFileNode(childPath)
-                        if (childNode.isDirectory && !childNode.isSymlink) {
-                            // Recursively delete subdirectory
-                            deletedCount += deleteDirectoryRecursive(childPath)
-                        } else {
-                            // Delete file or symlink
-                            deleteFile(childPath)
-                            deletedCount++
+                        when {
+                            // Remove links themselves; never descend into a junction's target
+                            childNode.isSymlink -> deleteSymlink(childPath)
+                            childNode.isDirectory -> {
+                                deletedCount += deleteDirectoryRecursive(childPath)
+                                continue
+                            }
+                            else -> deleteFile(childPath)
                         }
+                        deletedCount++
                     } catch (e: Exception) {
                         // Include partial deletion count in error message
                         throw Exception("Failed to delete child: $childPath - ${e.message} ($deletedCount items deleted before failure)")

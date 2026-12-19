@@ -10,6 +10,12 @@ class FakeFileSystemRepository : FileSystemRepository() {
     private val files = mutableMapOf<String, FileNode>()
     private val inaccessiblePaths = mutableSetOf<String>()
 
+    /** Paths passed to [deleteDirectoryRecursive], in call order. */
+    val recursiveDeletes = mutableListOf<String>()
+
+    /** Paths passed to [deleteSymlink], in call order. */
+    val symlinkDeletes = mutableListOf<String>()
+
     fun addFile(node: FileNode) {
         files[node.path] = node
         // Recursively add all children to the files map
@@ -40,7 +46,13 @@ class FakeFileSystemRepository : FileSystemRepository() {
         files.remove(path) ?: throw Exception("File not found: $path")
     }
 
+    override fun deleteSymlink(path: String) {
+        symlinkDeletes += path
+        files.remove(path) ?: throw Exception("File not found: $path")
+    }
+
     override fun deleteDirectoryRecursive(path: String): Int {
+        recursiveDeletes += path
         val node = files[path] ?: throw Exception("Directory not found: $path")
         val itemsDeleted = countAndRemove(node)
         return itemsDeleted

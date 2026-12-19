@@ -137,12 +137,13 @@ abstract class FileSystemRepository {
         val node = createFileNode(path)
         val totalSize = node.totalSize()
 
-        // Perform deletion
-        val itemsDeleted = if (node.isDirectory) {
-            deleteDirectoryRecursive(path)
-        } else {
-            deleteFile(path)
-            1
+        // Perform deletion. Symlinks are checked first: on Windows a junction or
+        // directory symlink is also reported as a directory, and recursing into it
+        // would delete the *target's* contents instead of just the link.
+        val itemsDeleted = when {
+            node.isSymlink -> { deleteSymlink(path); 1 }
+            node.isDirectory -> deleteDirectoryRecursive(path)
+            else -> { deleteFile(path); 1 }
         }
 
         Result.success(
@@ -264,6 +265,12 @@ abstract class FileSystemRepository {
      * @return Number of items deleted (including the directory itself)
      */
     protected abstract fun deleteDirectoryRecursive(path: String): Int
+
+    /**
+     * Delete a symbolic link (or Windows junction) itself, never following it.
+     * Implementations must leave the link target and its contents untouched.
+     */
+    protected abstract fun deleteSymlink(path: String)
 
     /**
      * Calculate aggregate statistics for a directory from its children.

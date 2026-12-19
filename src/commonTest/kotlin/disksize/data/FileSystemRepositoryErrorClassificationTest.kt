@@ -40,6 +40,10 @@ private class TestFileSystemRepository : FileSystemRepository() {
 
     override fun deleteDirectoryRecursive(path: String): Int =
         throw UnsupportedOperationException("Not used in tests")
+
+    override fun deleteSymlink(path: String) {
+        throw UnsupportedOperationException("Not used in tests")
+    }
 }
 
 class FileSystemRepositoryErrorClassificationTest {

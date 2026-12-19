@@ -13,6 +13,32 @@ import kotlin.test.assertTrue
 class DeleteFileUseCaseTest {
 
     @Test
+    fun `deleting a directory symlink or junction removes only the link and never the target contents`() = runTest {
+        val repository = FakeFileSystemRepository()
+        val useCase = DeleteFileUseCase(repository)
+
+        // Windows reports junctions and directory symlinks as both directory and reparse point.
+        val junction = createFileNode(
+            path = "/scan/link",
+            name = "link",
+            size = 0,
+            isDirectory = true,
+            isSymlink = true,
+            children = emptyList(),
+            lastModified = 0L
+        )
+        repository.addFile(junction)
+
+        val result = useCase.delete("/scan/link")
+
+        assertTrue(result is DeletionResult.Success)
+        assertEquals(1, result.itemsDeleted)
+        assertEquals(listOf("/scan/link"), repository.symlinkDeletes)
+        assertTrue(repository.recursiveDeletes.isEmpty(), "must not recurse into a link")
+    }
+
+
+    @Test
     fun `should delete file successfully`() = runTest {
         val repository = FakeFileSystemRepository()
         val useCase = DeleteFileUseCase(repository)
