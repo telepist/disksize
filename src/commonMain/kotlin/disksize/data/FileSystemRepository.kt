@@ -31,7 +31,7 @@ abstract class FileSystemRepository {
      */
     fun scanDirectory(path: String): Flow<DirectoryScanUpdate> = flow {
         // Validate the path exists and is accessible
-        val rootNode = createFileNode(path)
+        val rootNode = createScanRootNode(path)
         if (!rootNode.isDirectory) {
             throw Exception("Not a directory: $path")
         }
@@ -239,6 +239,13 @@ abstract class FileSystemRepository {
         onSubdirScanned: (suspend (FileNode) -> Unit)? = null,
         scannedPaths: MutableSet<String>? = null
     ): FileNode
+
+    /**
+     * Create the node for the directory the user asked to scan. Unlike [createFileNode],
+     * platforms should follow a symlink here: `disksize /tmp` must work on macOS, where
+     * /tmp links to /private/tmp. Links below the root are still never followed.
+     */
+    protected open fun createScanRootNode(path: String): FileNode = createFileNode(path)
 
     /**
      * Create a FileNode for the given path with platform-specific metadata.

@@ -185,6 +185,16 @@ class PosixFileSystemRepository : FileSystemRepository() {
         }
     }
 
+    override fun createScanRootNode(path: String): FileNode {
+        val node = createFileNode(path)
+        if (!node.isSymlink) return node
+        // createFileNode uses lstat(); for the scan root, follow the link if it points
+        // to a directory (opendir follows symlinks). Dangling links stay non-directories.
+        val dir = opendir(path) ?: return node
+        closedir(dir)
+        return node.copy(isDirectory = true, isSymlink = false)
+    }
+
     // unlink() removes the link itself and never follows it.
     override fun deleteSymlink(path: String) {
         if (unlink(path) != 0) {
