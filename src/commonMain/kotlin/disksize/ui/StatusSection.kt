@@ -75,7 +75,7 @@ internal fun statusLine(state: ExplorerState, width: Int): FrameLine {
     } else {
         rightSegments += keyHint("\u2191\u2193", "Navigate")  // ↑↓
         rightSegments += Segment("  ")
-        rightSegments += keyHint("Enter", "Open")
+        rightSegments += keyHint("Enter", "Expand")
         rightSegments += Segment("  ")
         rightSegments += keyHint("s", "Sort")
         rightSegments += Segment("  ")
