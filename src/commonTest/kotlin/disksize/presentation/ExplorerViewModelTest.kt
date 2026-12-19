@@ -72,6 +72,32 @@ class ExplorerViewModelTest {
     }
 
     @Test
+    fun `startScan ignores a trailing separator on the path`() {
+        addTestTree()
+
+        viewModel.startScan("/root/")
+
+        val state = viewModel.state.value
+        assertNull(state.errorMessage)
+        assertEquals("/root", state.currentPath)
+        assertEquals(3, state.browserItems.size)
+    }
+
+    @Test
+    fun `backspace on a Windows path scans the parent directory`() {
+        val inner = directory("C:\\root\\dir", "dir", children = listOf(
+            file("C:\\root\\dir\\inner.txt", "inner.txt", 50)
+        ))
+        repository.addFile(directory("C:\\root", "root", children = listOf(inner)))
+        viewModel.startScan("C:\\root\\dir")
+
+        viewModel.handleKey("Backspace", pageSize = 10, onQuit = {})
+
+        assertEquals("C:\\root", viewModel.state.value.currentPath)
+        assertEquals(1, viewModel.state.value.browserItems.size)
+    }
+
+    @Test
     fun `startScan with invalid path sets error`() {
         viewModel.startScan("/nonexistent")
 

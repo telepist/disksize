@@ -22,4 +22,32 @@ class PathUtilsTest {
         assertEquals("/tmp", parentPath("/tmp/data"))
         assertEquals("/tmp", parentPath("/tmp/data/"))
     }
+
+    @Test
+    fun `parentPath walks up Windows drive paths to the drive root`() {
+        assertEquals("C:\\Users", parentPath("C:\\Users\\me"))
+        assertEquals("C:\\Users", parentPath("C:\\Users\\me\\"))
+        assertEquals("C:\\", parentPath("C:\\Users"))
+        assertNull(parentPath("C:\\"))
+        assertNull(parentPath("C:"))
+    }
+
+    @Test
+    fun `parentPath handles UNC shares`() {
+        assertEquals("\\\\server\\share", parentPath("\\\\server\\share\\dir"))
+        assertNull(parentPath("\\\\server\\share"))
+    }
+
+    @Test
+    fun `normalizePath trims trailing backslashes but keeps the drive root`() {
+        assertEquals("C:\\Users\\me", normalizePath("C:\\Users\\me\\"))
+        assertEquals(".\\Downloads", normalizePath(".\\Downloads\\"))
+        assertEquals("C:\\", normalizePath("C:\\"))
+        assertEquals("C:\\a\\b", normalizePath("C:\\a\\\\b"))
+    }
+
+    @Test
+    fun `normalizePath keeps the UNC prefix`() {
+        assertEquals("\\\\server\\share", normalizePath("\\\\server\\share\\"))
+    }
 }

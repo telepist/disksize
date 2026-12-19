@@ -67,15 +67,18 @@ class ExplorerViewModel(
     // ── Scanning ──
 
     fun startScan(path: String) {
+        // Trailing separators (e.g. from shell tab-completion: ".\Downloads\") break
+        // FindFirstFileW on Windows and path comparisons everywhere.
+        val target = normalizePath(path)
         updateUi { it.copy(selectedIndex = 0, expandedPaths = emptySet(), errorMessage = null) }
         scanJob?.cancel()
         scanJob = scope.launch {
             try {
-                scanDirectoryUseCase.scanInto(path, store)
+                scanDirectoryUseCase.scanInto(target, store)
             } catch (_: CancellationException) {
                 throw CancellationException()
             } catch (throwable: Throwable) {
-                store.setError(throwable.message ?: "Failed to scan $path")
+                store.setError(throwable.message ?: "Failed to scan $target")
             }
         }
     }
@@ -176,7 +179,7 @@ class ExplorerViewModel(
             ) }
         } else {
             val parent = parentPath(currentState.currentPath) ?: return
-            startScan(normalizePath(parent))
+            startScan(parent)
         }
     }
 
