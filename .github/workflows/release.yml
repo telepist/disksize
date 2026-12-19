@@ -1,0 +1,134 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check-version:
+    name: Check tag matches version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Compare tag with gradle.properties and CHANGELOG
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          project_version="$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')"
+          if [ "$tag_version" != "$project_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version=$project_version in gradle.properties"
+            exit 1
+          fi
+          if ! grep -q "^## \[$project_version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$project_version]' section"
+            exit 1
+          fi
+          echo "version=$project_version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.asset }}
+    needs: check-version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest,  target: LinuxX64,   dir: linuxX64,   exe: disksize.kexe, asset: linux-x64,   runnable: true }
+          - { os: ubuntu-latest,  target: LinuxArm64, dir: linuxArm64, exe: disksize.kexe, asset: linux-arm64, runnable: false }
+          - { os: macos-latest,   target: MacosArm64, dir: macosArm64, exe: disksize.kexe, asset: macos-arm64, runnable: true }
+          - { os: macos-latest,   target: MacosX64,   dir: macosX64,   exe: disksize.kexe, asset: macos-x64,   runnable: false }
+          - { os: windows-latest, target: MingwX64,   dir: mingwX64,   exe: disksize.exe,  asset: windows-x64, runnable: true }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Build release binary
+        shell: bash
+        run: ./gradlew linkReleaseExecutable${{ matrix.target }} --console=plain
+
+      - name: Verify --version output
+        if: matrix.runnable
+        shell: bash
+        run: |
+          actual="$(./build/bin/${{ matrix.dir }}/releaseExecutable/${{ matrix.exe }} --version | tr -d '\r')"
+          expected="disksize ${{ needs.check-version.outputs.version }}"
+          echo "$actual"
+          [ "$actual" = "$expected" ] || { echo "::error::expected '$expected', got '$actual'"; exit 1; }
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p stage dist
+          if [ "${{ matrix.exe }}" = "disksize.exe" ]; then
+            cp build/bin/${{ matrix.dir }}/releaseExecutable/disksize.exe stage/disksize.exe
+            cp LICENSE README.md stage/
+            (cd stage && 7z a -tzip ../dist/disksize-${{ matrix.asset }}.zip . > /dev/null)
+          else
+            cp build/bin/${{ matrix.dir }}/releaseExecutable/disksize.kexe stage/disksize
+            chmod +x stage/disksize
+            cp LICENSE README.md stage/
+            tar -czf dist/disksize-${{ matrix.asset }}.tar.gz -C stage .
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disksize-${{ matrix.asset }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [check-version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: disksize-*
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Extract release notes from CHANGELOG
+        run: |
+          awk -v v="${{ needs.check-version.outputs.version }}" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          cat release-notes.md
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "disksize ${{ needs.check-version.outputs.version }}" \
+            --notes-file release-notes.md \
+            --verify-tag
