@@ -1,6 +1,7 @@
 package disksize
 
 import com.jakewharton.mosaic.runMosaic
+import disksize.cli.resolveScanPath
 import disksize.data.WindowsFileSystemRepository
 import disksize.domain.FileTreeStore
 import disksize.domain.usecase.DeleteFileUseCase
@@ -12,6 +13,7 @@ import kotlinx.cinterop.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlin.system.exitProcess
 import platform.windows.GetCurrentDirectoryW
 import platform.windows.MAX_PATH
 
@@ -20,11 +22,7 @@ import platform.windows.MAX_PATH
  */
 @OptIn(ExperimentalForeignApi::class)
 fun main(args: Array<String>) {
-    val targetPath = if (args.isNotEmpty()) {
-        args[0]
-    } else {
-        getCurrentDirectory()
-    }
+    val targetPath = resolveScanPath(args) { code -> exitProcess(code) } ?: getCurrentDirectory()
 
     runBlocking {
         val repository = WindowsFileSystemRepository()

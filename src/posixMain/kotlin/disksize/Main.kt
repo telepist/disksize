@@ -1,6 +1,7 @@
 package disksize
 
 import com.jakewharton.mosaic.runMosaic
+import disksize.cli.resolveScanPath
 import disksize.data.PosixFileSystemRepository
 import disksize.domain.FileTreeStore
 import disksize.domain.usecase.DeleteFileUseCase
@@ -16,6 +17,7 @@ import kotlinx.cinterop.toKString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlin.system.exitProcess
 import platform.posix.PATH_MAX
 import platform.posix.getcwd
 
@@ -24,11 +26,7 @@ import platform.posix.getcwd
  */
 @OptIn(ExperimentalForeignApi::class)
 fun main(args: Array<String>) {
-    val targetPath = if (args.isNotEmpty()) {
-        args[0]
-    } else {
-        getCurrentDirectory()
-    }
+    val targetPath = resolveScanPath(args) { code -> exitProcess(code) } ?: getCurrentDirectory()
 
     runBlocking {
         val repository = PosixFileSystemRepository()
