@@ -98,6 +98,25 @@ class ExplorerViewModelTest {
     }
 
     @Test
+    fun `a delete that fails partway shows the error and rescans what is left`() {
+        val locked = file("/root/dir/locked.txt", "locked.txt", 70)
+        val dir = directory("/root/dir", "dir", children = listOf(
+            file("/root/dir/inner.txt", "inner.txt", 50),
+            locked
+        ))
+        repository.addFile(directory("/root", "root", children = listOf(dir)))
+        repository.undeletablePaths += locked.path
+        viewModel.startScan("/root")
+
+        viewModel.requestDelete()
+        viewModel.confirmDelete()
+
+        val state = viewModel.state.value
+        assertNotNull(state.errorMessage)
+        assertEquals(70, state.totalSize, "only the file that could not be deleted is still counted")
+    }
+
+    @Test
     fun `startScan with invalid path sets error`() {
         viewModel.startScan("/nonexistent")
 

@@ -92,14 +92,18 @@ class ExplorerViewModel(
             refreshAll()
             return
         }
+        launchRefresh(selectedPath)
+    }
+
+    private fun launchRefresh(path: String) {
         scanJob?.cancel()
         scanJob = scope.launch {
             try {
-                scanDirectoryUseCase.refreshNode(selectedPath, store)
+                scanDirectoryUseCase.refreshNode(path, store)
             } catch (_: CancellationException) {
                 throw CancellationException()
             } catch (throwable: Throwable) {
-                updateUi { it.copy(errorMessage = throwable.message ?: "Failed to refresh $selectedPath") }
+                updateUi { it.copy(errorMessage = throwable.message ?: "Failed to refresh $path") }
             }
         }
     }
@@ -210,6 +214,9 @@ class ExplorerViewModel(
                         isDeletingInProgress = false,
                         errorMessage = result.message
                     ) }
+                    // A recursive delete may have removed part of the directory before failing;
+                    // rescan it so the tree shows what is actually left (or drop it if gone).
+                    if (!currentState.isAnyScanActive) launchRefresh(itemToDelete.node.path)
                 }
             }
         }

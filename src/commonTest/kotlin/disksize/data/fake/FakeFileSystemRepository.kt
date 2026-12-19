@@ -24,6 +24,9 @@ class FakeFileSystemRepository : FileSystemRepository() {
         }
     }
 
+    /** Paths whose deletion fails, like a locked file; deleting a parent stops partway there. */
+    val undeletablePaths = mutableSetOf<String>()
+
     fun markInaccessible(path: String) {
         inaccessiblePaths.add(path)
     }
@@ -58,16 +61,16 @@ class FakeFileSystemRepository : FileSystemRepository() {
         return itemsDeleted
     }
 
+    // Children first, then the node itself, like a real recursive delete.
     private fun countAndRemove(node: FileNode): Int {
         var count = 1
-        files.remove(node.path)
-
         if (node.isDirectory) {
-            node.children.forEach { child ->
+            node.children.filter { it.path in files }.forEach { child ->
                 count += countAndRemove(child)
             }
         }
-
+        if (node.path in undeletablePaths) throw Exception("Permission denied: ${node.path}")
+        files.remove(node.path)
         return count
     }
 
@@ -78,7 +81,7 @@ class FakeFileSystemRepository : FileSystemRepository() {
         if (path in inaccessiblePaths) throw Exception("Permission denied: $path")
         val node = files[path] ?: throw Exception("Directory not found: $path")
 
-        return node.children.mapNotNull { child ->
+        return node.children.filter { it.path in files }.mapNotNull { child ->
             if (child.path in inaccessiblePaths) {
                 errors += ScanError(
                     path = child.path,
@@ -124,7 +127,7 @@ class FakeFileSystemRepository : FileSystemRepository() {
         var filesInDir = 0
         var directoriesInDir = 0
 
-        for (child in node.children) {
+        for (child in node.children.filter { it.path in files }) {
             if (child.path in inaccessiblePaths) {
                 errors += ScanError(
                     path = child.path,
