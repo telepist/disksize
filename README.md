@@ -82,7 +82,7 @@ disksize --version        # print the version
      Music/                  70.0 MB
      README.md               12.0 KB
 ──────────────────────────────────────────────────────────────────────────────
- ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Open  s Sort  r Refresh/R All  Del Delete  q Quit
+ ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Expand  s Sort  r Refresh/R All  Del Delete  q Quit
 ```
 
 - `▸` marks the selected entry (highlighted with a teal background)
@@ -154,6 +154,7 @@ disksize/
 │   ├── macosArm64Main/     # macOS ARM64 platform glue
 │   ├── macosX64Main/       # macOS x64 platform glue
 │   ├── linuxX64Main/       # Linux x64 platform glue
+│   ├── linuxX64Test/       # Linux-only tests (pseudo-filesystems)
 │   ├── linuxArm64Main/     # Linux ARM64 platform glue
 │   ├── mingwX64Main/       # Windows-specific code (entry point, Win API repo)
 │   └── mingwX64Test/       # Tests against the real Windows filesystem

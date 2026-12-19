@@ -74,6 +74,7 @@ src/
                 └── SizeFormatterTest.kt
 
 src/posixTest/kotlin/disksize/data/PosixFileSystemRepositoryTest.kt      # real filesystem, macOS/Linux
+src/linuxX64Test/kotlin/disksize/data/PseudoFilesystemTest.kt            # Linux only
 src/mingwX64Test/kotlin/disksize/data/WindowsFileSystemRepositoryTest.kt # real filesystem, Windows
 ```
 
@@ -217,8 +218,9 @@ Behaviour that depends on the real operating system is tested against temporary 
 
 | Source set     | File                                  | Covers                                                  |
 |----------------|---------------------------------------|---------------------------------------------------------|
-| `posixTest`    | `PosixFileSystemRepositoryTest.kt`    | Unreadable subdirectories become warnings, scan continues |
-| `mingwX64Test` | `WindowsFileSystemRepositoryTest.kt`  | Deleting a junction (or a folder containing one) never touches the target |
+| `posixTest`    | `PosixFileSystemRepositoryTest.kt`    | Unreadable subdirectories become warnings; symlinked scan root is followed, nested links are not |
+| `linuxX64Test` | `PseudoFilesystemTest.kt`             | `/proc` and `/sys` are detected as pseudo-filesystems    |
+| `mingwX64Test` | `WindowsFileSystemRepositoryTest.kt`  | Junction deletes never touch the target; read-only files can be deleted |
 
 POSIX permission tests skip themselves when run as root, because root bypasses permission checks.
 Windows tests create junctions with `mklink /J`, which does not require administrator rights.

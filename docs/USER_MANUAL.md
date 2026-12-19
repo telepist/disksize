@@ -94,7 +94,7 @@ An unknown option prints an error and exits with status 2.
    └── ▸ scripts/        890.5 MB  10.5%  █▍░░░░░░░░░░░░░░░░░░
    ...
 ────────────────────────────────────────────────────────────────   ← Divider
- ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Open  s Sort  r Refresh/R All  Del Delete  q Quit
+ ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Expand  s Sort  r Refresh/R All  Del Delete  q Quit
 ```
 
 - `▸` marks the selected entry (teal background highlight)
@@ -266,7 +266,7 @@ sudo disksize /Library
 A: DiskSize reports the actual file sizes (apparent size). This matches file managers but may differ from disk usage tools that report allocated blocks.
 
 **Q: Can I delete files from within DiskSize?**
-A: Yes! Press the `Delete` key on any selected file or directory. You'll be prompted to confirm before deletion (press `y` to confirm or `n`/`Escape` to cancel). Deleting a symlink or Windows junction removes only the link — never the files it points to.
+A: Yes! Press the `Delete` key on any selected file or directory. You'll be prompted to confirm before deletion (press `y` to confirm or `n`/`Escape` to cancel). Deleting a symlink or Windows junction removes only the link — never the files it points to. Read-only files (for example inside a `.git` folder) are deleted too. If a delete fails partway, DiskSize rescans that folder so the sizes shown match what is left.
 
 **Q: Does it work on Windows?**
 A: Yes, DiskSize is cross-platform and works on Windows, macOS, and Linux.
@@ -275,7 +275,10 @@ A: Yes, DiskSize is cross-platform and works on Windows, macOS, and Linux.
 A: Yes, but it may be slow depending on network speed.
 
 **Q: Does it follow symbolic links?**
-A: No. Symlinks (and Windows junctions) are shown in the listing but never followed, so their targets are not counted and scanning cannot loop.
+A: No. Symlinks (and Windows junctions) inside the scanned folder are shown in the listing but never followed, so their targets are not counted and scanning cannot loop. The folder you pass on the command line may itself be a link (e.g. `/tmp` on macOS); it is followed.
+
+**Q: Why are /proc and /sys shown as empty on Linux?**
+A: They are kernel pseudo-filesystems whose "files" don't use disk space (`/proc/kcore` alone claims about 128 TiB). DiskSize lists them but doesn't scan inside them. You can still scan one directly, e.g. `disksize /proc`.
 
 **Q: Is my data sent anywhere?**
 A: No. DiskSize runs entirely locally on your machine. No data is transmitted anywhere.

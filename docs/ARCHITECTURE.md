@@ -63,7 +63,7 @@ ExplorerViewModel
 ExplorerState (StateFlow) → UI
 ```
 
-Both scanning and deletion mutate the `FileTreeStore`. The store filters out paths deleted during an active scan, so deleted items never reappear from incoming scan snapshots.
+Both scanning and deletion mutate the `FileTreeStore`. The store remembers paths deleted since the current scan or refresh began (in an atomically updated set) and filters them out of every incoming snapshot — partial trees, final results and subtree refreshes — so deleted items never reappear.
 
 **Selective refresh (`r`)** follows a parallel path: `ScanDirectoryUseCase.refreshNode(path, store)` calls `store.beginSubtreeRefresh(path)` (sets `refreshingPath`, keeps the tree visible), rescans only that subtree via the repository, then `completeSubtreeRefresh(path, newNode)` splices the new subtree in and re-aggregates its ancestors. On failure, `clearSubtreeRefresh()` leaves the existing tree intact; if the path has vanished, the node is removed. **Full rescan (`R`)** goes through `scanInto` as above.
 
@@ -148,9 +148,12 @@ abstract class FileSystemRepository {
 `FileSystemRepository` is an abstract class, not an interface: it holds the shared scan, aggregation and delete logic, and platforms implement the primitives (`listDirectoryChildren`, `scanDirectoryRecursive`, `createFileNode`, `deleteFile`, `deleteDirectoryRecursive`, `deleteSymlink`).
 
 Symlink and junction rules:
-- Scanning never follows links (`lstat` on POSIX; reparse points on Windows are listed but not descended into).
+- Scanning never follows links below the root (`lstat` on POSIX; reparse points on Windows are listed but not descended into). The scan root itself is followed if it is a link to a directory (`createScanRootNode`), so `disksize /tmp` works on macOS.
 - `delete()` checks `isSymlink` before `isDirectory` and removes only the link. This matters on Windows, where a junction is reported as both a directory and a reparse point; recursing into it would delete the target's contents.
 - A subdirectory that cannot be opened is recorded as a `ScanError` (warning) and the scan continues; only an unreadable scan root is fatal.
+- On Linux, kernel pseudo-filesystems (procfs, sysfs, cgroup, …; detected with `statfs`) are listed but not descended into, unless scanned directly.
+- Windows deletes clear the read-only attribute and retry once, since the user has already confirmed the delete.
+- If a delete fails partway, `ExplorerViewModel` refreshes that path so the tree matches what is left on disk.
 
 #### Platform-Specific Implementations
 - `PosixFileSystemRepository` — macOS/Linux via POSIX APIs
@@ -217,6 +220,7 @@ src/
 ├── macosArm64Main/       # macOS ARM64 platform glue
 ├── macosX64Main/         # macOS x64 platform glue
 ├── linuxX64Main/         # Linux x64 platform glue
+├── linuxX64Test/         # Linux-only tests (pseudo-filesystem detection)
 ├── linuxArm64Main/       # Linux ARM64 platform glue
 ├── mingwX64Main/         # Windows-specific (entry point, Win API repository)
 └── mingwX64Test/         # Real-filesystem tests for Windows (junctions, etc.)

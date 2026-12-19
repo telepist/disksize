@@ -26,7 +26,7 @@ The screen uses a borderless, information-dense layout (inspired by gdu/btop):
      README.md               12.0 KB                                 ← File
                                                                      ← Filler
 ──────────────────────────────────────────────────────────────────    ← Horizontal rule
- ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Open  s Sort  r Refresh/R All  Del Delete  q Quit  ← Status + keys
+ ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Expand  s Sort  r Refresh/R All  Del Delete  q Quit  ← Status + keys
 ```
 
 **Layout overhead: 5 lines** (header, stats, top rule, bottom rule, status) — the rest is content.
