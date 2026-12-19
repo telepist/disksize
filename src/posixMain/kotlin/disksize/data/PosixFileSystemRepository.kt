@@ -96,8 +96,15 @@ class PosixFileSystemRepository : FileSystemRepository() {
 
         val dir = opendir(path)
         if (dir == null) {
+            val exception = Exception("Cannot open directory: $path")
+            // Classify before any other call can overwrite errno.
+            val error = ScanError(path = path, message = exception.message!!, type = classifyError(exception))
             tracker.onDirectoryProcessed(baseNode.path, isRoot, filesInDir = 0, directoriesInDir = 0)
-            throw Exception("Cannot open directory: $path")
+            // The directory the user asked for must be readable; anything below it
+            // (e.g. TCC-protected folders under ~/Library) is a warning, not a fatal error.
+            if (isRoot) throw exception
+            errors += error
+            return baseNode.copy(children = emptyList())
         }
 
         try {
