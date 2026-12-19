@@ -86,7 +86,14 @@ class PosixFileSystemRepository : FileSystemRepository() {
             return baseNode.copy(children = emptyList())
         }
 
+        // Don't descend into /proc, /sys and friends: their sizes are fictional
+        // (/proc/kcore reports ~128 TiB). Scanning one directly is still allowed.
         tracker.startDirectory(baseNode.path, isRoot)
+
+        if (!isRoot && isPseudoFilesystem(path)) {
+            tracker.onDirectoryProcessed(baseNode.path, isRoot, filesInDir = 0, directoriesInDir = 0)
+            return baseNode.copy(children = emptyList(), size = 0L, cachedTotalSize = 0L)
+        }
 
         // --- Phase 1: list all immediate children ---
         val children = mutableListOf<FileNode>()
@@ -257,3 +264,9 @@ private fun resolveChildPath(parent: String, childName: String): String = when {
 }
 
 internal expect fun platformCreateFileNode(path: String): FileNode
+
+/**
+ * True when [path] is the mount point of a kernel pseudo filesystem (procfs, sysfs, …)
+ * whose "files" are not stored on disk. Such directories are listed but not scanned.
+ */
+internal expect fun isPseudoFilesystem(path: String): Boolean
