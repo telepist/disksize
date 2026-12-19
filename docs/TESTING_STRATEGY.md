@@ -44,6 +44,8 @@ src/
 └── commonTest/
     └── kotlin/
         └── disksize/
+            ├── cli/
+            │   └── CommandLineTest.kt
             ├── data/
             │   ├── FileSystemRepositoryErrorClassificationTest.kt
             │   └── fake/
@@ -70,6 +72,9 @@ src/
             └── util/
                 ├── PathUtilsTest.kt
                 └── SizeFormatterTest.kt
+
+src/posixTest/kotlin/disksize/data/PosixFileSystemRepositoryTest.kt      # real filesystem, macOS/Linux
+src/mingwX64Test/kotlin/disksize/data/WindowsFileSystemRepositoryTest.kt # real filesystem, Windows
 ```
 
 ## Unit Testing
@@ -179,236 +184,61 @@ class ExplorerViewModelTest {
 
 ## Integration Testing
 
-### Repository Tests with Fake File System
-Create a fake file system for testing:
+### Repository Tests with a Fake File System
+`FakeFileSystemRepository` (`src/commonTest/kotlin/disksize/data/fake/`) extends the real
+`FileSystemRepository` base class and keeps files in memory, so the shared scan, aggregation and
+delete logic runs unchanged. It also records which delete primitive was used
+(`recursiveDeletes`, `symlinkDeletes`), which lets tests assert that links are never recursed into.
 
 ```kotlin
-class FakeFileSystem : FileSystemRepository {
-    private val files = mutableMapOf<String, FakeFile>()
+@Test
+fun `deleting a directory symlink or junction removes only the link and never the target contents`() = runTest {
+    val repository = FakeFileSystemRepository()
+    repository.addFile(createFileNode("/scan/link", "link", 0, isDirectory = true, isSymlink = true, emptyList(), 0L))
 
-    fun addFile(path: String, size: Long, isDirectory: Boolean = false) {
-        files[path] = FakeFile(path, size, isDirectory)
-    }
+    val result = DeleteFileUseCase(repository).delete("/scan/link")
 
-    override fun scanDirectory(path: String): Flow<DirectoryScanUpdate> = flow {
-        val file = files[path] ?: throw FileNotFoundException(path)
-        // Emit simple progress update for documentation purposes
-        emit(DirectoryScanUpdate.Progress(ScanProgress(0, 1, 0, 0, currentFile = path)))
-        emit(
-            DirectoryScanUpdate.Complete(
-                FileSystemRepository.DirectoryScanResult(
-                    root = file.toFileNode(),
-                    errors = emptyList()
-                )
-            )
-        )
-    }
-}
-
-class FileSystemRepositoryIntegrationTest {
-    private lateinit var fakeFileSystem: FakeFileSystem
-
-    @BeforeEach
-    fun setup() {
-        fakeFileSystem = FakeFileSystem().apply {
-            addFile("/root", 0, isDirectory = true)
-            addFile("/root/file1.txt", 1024)
-            addFile("/root/file2.txt", 2048)
-            addFile("/root/subdir", 0, isDirectory = true)
-            addFile("/root/subdir/file3.txt", 512)
-        }
-    }
-
-    @Test
-    fun `should scan directory with nested structure`() = runTest {
-        val result = fakeFileSystem.scanDirectory("/root")
-
-        assertThat(result.isSuccess).isTrue()
-        val node = result.getOrNull()!!
-        assertThat(node.children).hasSize(3)
-        assertThat(node.totalSize()).isEqualTo(3584)
-    }
+    assertTrue(result is DeletionResult.Success)
+    assertEquals(listOf("/scan/link"), repository.symlinkDeletes)
+    assertTrue(repository.recursiveDeletes.isEmpty())
 }
 ```
 
 ## UI Component Testing
 
-### Composable Tests
-Test UI components with test state:
-
-```kotlin
-class DirectoryListTest {
-    @Test
-    fun `should display directories sorted by size`() {
-        val testState = MainScreenState(
-            currentPath = "/test",
-            currentNode = TestData.createFileNodeWithChildren(),
-            isScanning = false,
-            sortOrder = SortOrder.SIZE_DESC
-        )
-
-        val renderedOutput = renderMosaicComposable {
-            DirectoryList(state = testState)
-        }
-
-        // Verify rendered output contains expected items in order
-        assertThat(renderedOutput).contains("large-dir")
-        assertThat(renderedOutput).contains("small-dir")
-        // Verify large-dir appears before small-dir
-    }
-}
-```
+Rendering is split into pure functions that turn an `ExplorerState` into `FrameLine`s
+(`ScreenBuilder`, `DirectorySection`, `StatusSection`, …), so most UI behaviour is tested without
+Mosaic — see `FrameFormattingTest` and `FrameTextTest`. Presentation logic lives in
+`ExplorerViewModel` and is tested directly with `UnconfinedTestDispatcher` (`ExplorerViewModelTest`).
 
 ## Platform-Specific Tests
 
-### macOS/Linux Tests
-```kotlin
-// src/macosTest/kotlin/disksize/data/PosixFileSystemTest.kt
-class PosixFileSystemTest {
-    private lateinit var tempDir: Path
+Behaviour that depends on the real operating system is tested against temporary directories:
 
-    @BeforeEach
-    fun setup() {
-        tempDir = Files.createTempDirectory("disksize-test")
-    }
+| Source set     | File                                  | Covers                                                  |
+|----------------|---------------------------------------|---------------------------------------------------------|
+| `posixTest`    | `PosixFileSystemRepositoryTest.kt`    | Unreadable subdirectories become warnings, scan continues |
+| `mingwX64Test` | `WindowsFileSystemRepositoryTest.kt`  | Deleting a junction (or a folder containing one) never touches the target |
 
-    @AfterEach
-    fun cleanup() {
-        tempDir.toFile().deleteRecursively()
-    }
-
-    @Test
-    fun `should read actual file sizes on macOS`() = runTest {
-        // Create real test files
-        val testFile = tempDir.resolve("test.txt").toFile()
-        testFile.writeText("Hello, World!")
-
-        val fileSystem = PosixFileSystem()
-        val size = fileSystem.getSize(testFile.absolutePath)
-
-        assertThat(size).isEqualTo(13)
-    }
-}
-```
-
-## Test Data Builders
-
-### Create reusable test data:
-```kotlin
-object TestData {
-    fun createFileNode(
-        path: String = "/test",
-        name: String = "test",
-        size: Long = 0,
-        isDirectory: Boolean = true,
-        children: List<FileNode> = emptyList()
-    ) = FileNode(
-        path = path,
-        name = name,
-        size = size,
-        isDirectory = isDirectory,
-        children = children,
-        lastModified = 0L,
-        permissions = null
-    )
-
-    fun createLargeDirectoryTree(depth: Int = 3, filesPerDir: Int = 5): FileNode {
-        // Generate test tree structure
-    }
-}
-```
-
-## Coroutine Testing
-
-### Test async code:
-```kotlin
-@Test
-fun `should cancel scanning when requested`() = runTest {
-    val repository = FakeFileSystemRepository(delayMs = 1000)
-    val useCase = ScanDirectoryUseCase(repository)
-
-    val job = launch {
-        useCase.execute("/large-directory")
-    }
-
-    delay(100) // Let it start
-    job.cancel()
-
-    assertThat(job.isCancelled).isTrue()
-}
-```
-
-## Performance Testing
-
-### Benchmark tests:
-```kotlin
-@Test
-fun `should scan 1000 files in under 1 second`() = runTest {
-    val fileSystem = FakeFileSystem().apply {
-        repeat(1000) { i ->
-            addFile("/test/file$i.txt", 1024)
-        }
-    }
-
-    val startTime = TimeSource.Monotonic.markNow()
-    val result = fileSystem.scanDirectory("/test")
-    val duration = startTime.elapsedNow()
-
-    assertThat(result.isSuccess).isTrue()
-    assertThat(duration).isLessThan(1.seconds)
-}
-```
+POSIX permission tests skip themselves when run as root, because root bypasses permission checks.
+Windows tests create junctions with `mklink /J`, which does not require administrator rights.
 
 ## Test Coverage
 
-### Measuring Coverage
-```bash
-# Run tests with coverage (using Kover plugin)
-make test-coverage
-
-# View coverage report
-open build/reports/kover/html/index.html
-```
-
-### Coverage Goals
-- **Overall**: 80% minimum
-- **Domain Layer**: 90%+ (pure logic)
-- **Data Layer**: 70%+ (platform-specific code)
-- **Presentation Layer**: 85%+
-- **UI Layer**: 60%+ (harder to test)
+Kover does not support Kotlin/Native, so there is no automated coverage report. Keep coverage
+high by following TDD: every bug fix starts with a failing test, and every feature ships with tests.
 
 ## Continuous Integration
 
-### CI Pipeline
-```yaml
-# .github/workflows/test.yml
-name: Test
+`.github/workflows/ci.yml` runs on every push and pull request:
 
-on: [push, pull_request]
+| Runner           | Gradle tasks                                                         |
+|------------------|----------------------------------------------------------------------|
+| `ubuntu-latest`  | `linuxX64Test`, `linkDebugExecutableLinuxArm64` (compile check)     |
+| `macos-latest`   | `macosArm64Test`, `linkDebugExecutableMacosX64` (compile check)      |
+| `windows-latest` | `mingwX64Test`                                                       |
 
-jobs:
-  test:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
-
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-java@v3
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Run tests
-        run: ./gradlew test
-
-      - name: Generate coverage report
-        run: ./gradlew koverXmlReport
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-```
+`.github/workflows/release.yml` runs on `v*` tags and builds the release binaries (see the README).
 
 ## Test Naming Convention
 
@@ -466,5 +296,5 @@ make test
 - [ ] Tests use descriptive names
 - [ ] Edge cases are covered (null, empty, large values)
 - [ ] Error cases are tested
-- [ ] Mock interactions are verified
+- [ ] Fake interactions are verified where behaviour depends on them
 - [ ] Test data is isolated and disposable

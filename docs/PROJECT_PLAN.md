@@ -25,12 +25,14 @@ Build a TreeSize-inspired Terminal User Interface (TUI) application for scanning
 - Color-coded sizes with percentage bars
 - Teal background highlight for selected entry
 - File and directory listing with symlink detection
-- Refresh current directory with intelligent cache preservation
-- Delete files/directories with confirmation dialog and progress spinner
+- Selective refresh of the selected entry (`r`) and full rescan (`R`)
+- Delete files/directories with confirmation dialog and progress spinner (links removed, never followed)
 - Comprehensive error handling and classification (permission denied, IO errors, not found)
 - Cross-platform: macOS (ARM64/x64), Linux (x64/ARM64), Windows (x64 via MinGW)
 - Adaptive progress tracking with throughput display
 - Cross-platform install/uninstall via Makefile with Makefile.local support
+- Command-line `--help` and `--version`
+- CI on Linux, macOS and Windows; tagged releases publish binaries for all five targets
 
 ## TODO
 
@@ -38,12 +40,12 @@ Build a TreeSize-inspired Terminal User Interface (TUI) application for scanning
 - Multiple view modes (tree, list, details)
 - Search and filter
 - Export results (CSV, JSON)
-- Command-line options (--help, --version, --hidden, --max-depth, --min-size, etc.)
+- More command-line options (--hidden, --max-depth, --min-size, etc.)
 - Ignore patterns (.gitignore support)
 - Configuration file
 - Parallel scanning
 - In-app help system
-- Binary releases and installation packages
+- Package manager distribution (Homebrew, Scoop, etc.)
 
 ## Technical Stack
 - **Language**: Kotlin 2.2.20
@@ -61,30 +63,34 @@ disksize/
 │   ├── ARCHITECTURE.md     # Technical architecture
 │   ├── UX_DESIGN.md        # User experience design
 │   ├── USER_MANUAL.md      # End-user documentation
-│   └── TESTING_STRATEGY.md # Testing approach
+│   ├── TESTING_STRATEGY.md # Testing approach
+│   └── PERFORMANCE_TESTING.md # Scanner benchmarking
 ├── src/
 │   ├── commonMain/         # Platform-independent code
 │   │   └── kotlin/
 │   │       └── disksize/
-│   │           ├── data/        # Repository interfaces
+│   │           ├── cli/         # Command-line parsing
+│   │           ├── data/        # Repository base class
 │   │           ├── domain/      # Business logic & models
 │   │           ├── presentation/# UI state management
 │   │           ├── ui/          # TUI composable components
 │   │           └── util/        # Formatting utilities
 │   ├── commonTest/         # Common tests
 │   ├── posixMain/          # Shared macOS/Linux code
+│   ├── posixTest/          # Real-filesystem tests for macOS/Linux
 │   ├── macosArm64Main/     # macOS ARM64 platform glue
 │   ├── macosX64Main/       # macOS x64 platform glue
 │   ├── linuxX64Main/       # Linux x64 platform glue
 │   ├── linuxArm64Main/     # Linux ARM64 platform glue
-│   └── mingwX64Main/       # Windows-specific code
+│   ├── mingwX64Main/       # Windows-specific code
+│   └── mingwX64Test/       # Real-filesystem tests for Windows
 └── README.md               # Project overview
 
 ```
 
 ## Current Status
 
-Core features and tree navigation complete. Next focus: advanced features (search, filter, CLI options).
+Version 1.0.0: core scanning, navigation, refresh and delete are complete and released for all five platforms. Next focus: advanced features (search, filter, more CLI options).
 
 ## Success Metrics
 - **Performance**: Scan 100GB in under 30 seconds
@@ -96,6 +102,6 @@ Core features and tree navigation complete. Next focus: advanced features (searc
 | Risk | Impact | Mitigation |
 |------|--------|-----------|
 | Platform-specific file system quirks | High | Abstract file system access, extensive platform testing |
-| Performance on large directories | High | Implement streaming, parallel scanning, progress indicators |
+| Performance on large directories | High | Streaming results and progress indicators (done); parallel scanning (planned) |
 | Permission denied errors | Medium | Graceful error handling, skip inaccessible directories |
 | Different path separators across platforms | Medium | Use Kotlin's platform-agnostic path handling |

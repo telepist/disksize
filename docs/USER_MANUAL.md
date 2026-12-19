@@ -10,32 +10,43 @@ DiskSize is a cross-platform terminal user interface (TUI) application for analy
 - Terminal emulator with ANSI color support
 
 ### Installing from Release
+Prebuilt binaries for every platform are attached to each
+[GitHub release](https://github.com/telepist/disksize/releases/latest), together with a
+`SHA256SUMS.txt` checksum file.
+
+| Platform              | Download                         |
+|-----------------------|----------------------------------|
+| macOS (Apple Silicon) | `disksize-macos-arm64.tar.gz`    |
+| macOS (Intel)         | `disksize-macos-x64.tar.gz`      |
+| Linux (x64)           | `disksize-linux-x64.tar.gz`      |
+| Linux (ARM64)         | `disksize-linux-arm64.tar.gz`    |
+| Windows (x64)         | `disksize-windows-x64.zip`       |
+
 ```bash
-# macOS (Intel)
-curl -L https://github.com/username/disksize/releases/latest/download/disksize-macos-x64 -o disksize
-chmod +x disksize
+# macOS / Linux — pick the archive for your platform
+curl -LO https://github.com/telepist/disksize/releases/latest/download/disksize-macos-arm64.tar.gz
+tar -xzf disksize-macos-arm64.tar.gz
 sudo mv disksize /usr/local/bin/
-
-# macOS (Apple Silicon)
-curl -L https://github.com/username/disksize/releases/latest/download/disksize-macos-arm64 -o disksize
-chmod +x disksize
-sudo mv disksize /usr/local/bin/
-
-# Linux (x64)
-curl -L https://github.com/username/disksize/releases/latest/download/disksize-linux-x64 -o disksize
-chmod +x disksize
-sudo mv disksize /usr/local/bin/
-
-# Windows (download from releases page and add to PATH)
 ```
+
+The macOS binary is not notarized. If you downloaded it with a browser and macOS refuses to
+open it, remove the quarantine flag:
+`xattr -d com.apple.quarantine /usr/local/bin/disksize`.
+
+On Windows, extract `disksize.exe` from the zip into a folder on your `PATH`.
 
 ### Building from Source
 ```bash
-git clone https://github.com/username/disksize.git
+git clone https://github.com/telepist/disksize.git
 cd disksize
 make build-release
 # Binary will be in build/bin/<platform>/releaseExecutable/
+
+# Or build and install in one step (see README for INSTALL_DIR)
+make install
 ```
+
+Building requires a JDK (17 or newer recommended) to run Gradle; the result is a self-contained native binary.
 
 ## Getting Started
 
@@ -57,19 +68,24 @@ disksize ~
 
 ### Command-Line Usage
 ```
-Usage: disksize [PATH]
+Usage: disksize [options] [path]
 
 Arguments:
-  [PATH]    Directory path to analyze (default: current directory)
+  [path]           Directory to analyze (default: current directory)
+
+Options:
+  -h, --help       Show help and exit
+  -V, --version    Show version and exit
+  --               Treat the next argument as a path, even if it starts with '-'
 ```
 
-Note: Command-line flags (--help, --hidden, --max-depth, etc.) are not yet implemented. See the TODO section for planned features.
+An unknown option prints an error and exits with status 2.
 
 ## User Interface
 
 ### Screen Layout
 ```
- disksize ─── /Users/username/Documents                           ← Title + path
+ disksize ─── /Users/me/Documents                                 ← Title + path
  15.2 GB · 1,234 files · 156 dirs                 Sort: Size ↓   ← Stats + sort
 ────────────────────────────────────────────────────────────────   ← Divider
  ▸ ▾ Projects/             8.5 GB  55.9%  ████████▌░░░░░░░░░░░   ← Selected + expanded
@@ -78,13 +94,14 @@ Note: Command-line flags (--help, --hidden, --max-depth, etc.) are not yet imple
    └── ▸ scripts/        890.5 MB  10.5%  █▍░░░░░░░░░░░░░░░░░░
    ...
 ────────────────────────────────────────────────────────────────   ← Divider
- ✓ 2.3s               ↑↓ Navigate  Enter Open  s Sort  q Quit    ← Status bar
+ ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Open  s Sort  r Refresh/R All  Del Delete  q Quit
 ```
 
 - `▸` marks the selected entry (teal background highlight)
 - `▾` / `▸` indicate expanded / collapsed directories
 - Tree connectors (`├──`, `└──`) in dim color show hierarchy under expanded directories
 - Eighth-block bars (▏▎▍▌▋▊▉█) show relative size with sub-character precision
+- The status bar shows the scan time and how many entries were skipped (warnings); `r Refresh/R All` is hidden while a scan is running
 
 ### Color Coding
 DiskSize uses an RGB color palette to help you quickly identify large items:
@@ -156,8 +173,9 @@ File type icons are not yet implemented. Currently, directories are shown with a
 1. Launch DiskSize in the directory you want to analyze
 2. Wait for the scan to complete
 3. Directories are sorted by size by default (largest first)
-4. Use `Enter` to navigate into large directories
-5. Use `Backspace` to go back up
+4. Use `Enter` (or `→`/`l`) to expand large directories in place
+5. Press `→`/`l` on an expanded directory to make it the new root of the view
+6. Use `Backspace` to go back up
 
 ### Analyzing Specific Paths
 ```bash
@@ -190,8 +208,8 @@ Size filtering via command-line flags is not yet implemented. Items are displaye
 
 ### Performance Tips
 1. **Exclude network drives**: Scanning network drives can be slow
-2. **Don't follow symlinks**: Use default behavior to avoid loops
-3. **Use --max-depth**: Limit depth for faster scans of deep hierarchies
+2. **Symlinks are never followed**: Links are listed but not descended into, so there are no loops
+3. **Scan a subdirectory**: Point DiskSize at the folder you care about rather than the whole drive
 4. **Let it complete**: Initial scan collects data, subsequent navigation is instant
 
 ### Working with Permission Errors
@@ -222,7 +240,6 @@ sudo disksize /Library
 - External drives (USB, Thunderbolt)
 
 **Solutions**:
-- Use `--max-depth` to limit scan depth
 - Scan specific subdirectories instead of root
 - Ensure you're scanning local drives
 
@@ -232,7 +249,7 @@ sudo disksize /Library
 **Solution**:
 - Ensure your terminal supports ANSI colors and UTF-8
 - Try a different terminal emulator (iTerm2, Windows Terminal, etc.)
-- Check terminal size (minimum 80x24 required)
+- Check terminal size (minimum 48 columns × 16 rows)
 
 ### Size calculations seem wrong
 **Problem**: Sizes don't match other tools
@@ -249,7 +266,7 @@ sudo disksize /Library
 A: DiskSize reports the actual file sizes (apparent size). This matches file managers but may differ from disk usage tools that report allocated blocks.
 
 **Q: Can I delete files from within DiskSize?**
-A: Yes! Press the `Delete` key on any selected file or directory. You'll be prompted to confirm before deletion (press `y` to confirm or `n`/`Escape` to cancel).
+A: Yes! Press the `Delete` key on any selected file or directory. You'll be prompted to confirm before deletion (press `y` to confirm or `n`/`Escape` to cancel). Deleting a symlink or Windows junction removes only the link — never the files it points to.
 
 **Q: Does it work on Windows?**
 A: Yes, DiskSize is cross-platform and works on Windows, macOS, and Linux.
@@ -258,41 +275,26 @@ A: Yes, DiskSize is cross-platform and works on Windows, macOS, and Linux.
 A: Yes, but it may be slow depending on network speed.
 
 **Q: Does it follow symbolic links?**
-A: By default, no. Use `--follow-links` flag to follow symlinks (use with caution to avoid loops).
+A: No. Symlinks (and Windows junctions) are shown in the listing but never followed, so their targets are not counted and scanning cannot loop.
 
 **Q: Is my data sent anywhere?**
 A: No. DiskSize runs entirely locally on your machine. No data is transmitted anywhere.
 
 ## Getting Help
 
-- **Report issues**: https://github.com/username/disksize/issues
-- **Documentation**: https://github.com/username/disksize/wiki
+- **Command-line help**: `disksize --help`
+- **Report issues**: https://github.com/telepist/disksize/issues
+- **Documentation**: https://github.com/telepist/disksize/tree/master/docs
 
-Note: In-app help (`?` / `F1`) and `--help` are planned but not yet implemented.
+Note: An in-app help screen (`?` / `F1`) is planned but not yet implemented.
 
 ## Version History
 
-### Current
-- Interactive keyboard navigation with vim-style shortcuts
-- Page Up/Down, Home/End navigation
-- Tree view with expandable/collapsible directory nodes
-- Directory hierarchy exploration
-- Multiple sort modes (size, name, date)
-- File and directory display
-- Refresh functionality
-- File deletion with confirmation
-- Intelligent caching for snappy navigation
-- Streaming progress updates with throughput display
-- Proper symlink handling
-- RGB color palette with size-coded text and eighth-block precision bars
-- Teal background highlight for selected entry
-- Compact status bar with key hints and braille spinner
-- Cross-platform: macOS, Linux, Windows
-- Cross-platform install/uninstall via Make
+See [CHANGELOG.md](../CHANGELOG.md) for the full list of changes in each release.
 
 ### Planned
 - File type detection and icons
 - Search and filter
-- Command-line options (--help, --hidden, --max-depth, etc.)
+- More command-line options (--hidden, --max-depth, etc.)
 - Export results (CSV, JSON)
 - In-app help system

@@ -13,6 +13,10 @@ The `perf-test.sh` script provides automated performance benchmarking for the Di
 - Supports baseline comparison to track performance changes
 - Generates detailed performance reports
 
+> **Platform:** the script currently targets **macOS on Apple Silicon** only — it builds and runs
+> `build/bin/macosArm64/...`. Running it elsewhere requires editing the binary path and Gradle task
+> at the top of `perf-test.sh`.
+
 ## Quick Start
 
 ### Run a quick benchmark
@@ -350,13 +354,13 @@ The script creates a directory tree with:
 
 - Uses wall-clock time (Python `time.time()`)
 - Measures total execution including scan + minimal UI overhead
-- Quits immediately after scan completes
+- Sends `q` on stdin so the app quits; verify on your terminal that the scan actually finishes before the quit is processed, otherwise the timing measures startup only
 - Multiple runs averaged to reduce variance
 
 ### Build Configuration
 
-- Default: Debug build (faster to compile, good for development)
-- Use `-d` flag for debug (default), or modify script for release builds
+- Default: Release build (representative of what users run)
+- Use the `-d` / `--debug` flag to benchmark the debug build instead
 - Binary is rebuilt before each test session
 
 ## Future Enhancements

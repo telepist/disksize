@@ -4,7 +4,7 @@
 - **Keyboard-First**: All operations accessible via keyboard
 - **Immediate Feedback**: Show results as they become available
 - **Visual Clarity**: Use color and layout to convey information hierarchy
-- **Minimal Learning Curve**: Intuitive controls, built-in help
+- **Minimal Learning Curve**: Intuitive controls, key hints always visible in the status bar, `disksize --help`
 
 ## User Interface Overview
 
@@ -12,7 +12,7 @@
 The screen uses a borderless, information-dense layout (inspired by gdu/btop):
 
 ```
- disksize ─── /Users/username/Documents                              ← Title + path
+ disksize ─── /Users/me/Documents                              ← Title + path
  15.2 GB · 1,234 files · 156 dirs                    Sort: Size ↓   ← Stats + sort
 ──────────────────────────────────────────────────────────────────    ← Horizontal rule
  ▸ ▾ Projects/                8.5 GB  55.9%  ████████▌░░░░░░░░░░    ← Selected + expanded
@@ -26,7 +26,7 @@ The screen uses a borderless, information-dense layout (inspired by gdu/btop):
      README.md               12.0 KB                                 ← File
                                                                      ← Filler
 ──────────────────────────────────────────────────────────────────    ← Horizontal rule
- ✓ 2.3s · 5 warnings          ↑↓ Navigate  Enter Open  s Sort  q Quit  ← Status + keys
+ ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Open  s Sort  r Refresh/R All  Del Delete  q Quit  ← Status + keys
 ```
 
 **Layout overhead: 5 lines** (header, stats, top rule, bottom rule, status) — the rest is content.
@@ -47,10 +47,10 @@ While the initial scan is in progress, the entry list area shows live progress:
 
 ```
  Scanning ⠹  Files:1.2K  2.4 GB
- Scanning ⠹ /Users/username/Documents
+ Scanning ⠹ /Users/me/Documents
  Files: 1,234  Dirs: 42  Size: 2.4 GB
  Rate: 125 MB/s
- Current: /Users/username/Documents/Projects/node_modules
+ Current: /Users/me/Documents/Projects/node_modules
 ```
 
 ### Scroll Indicators
@@ -104,12 +104,12 @@ Not yet implemented. Currently, directories are indicated with a `/` suffix and 
 
 ### Size Formatting
 - Bytes: < 1 KB → "847 B"
-- Kilobytes: < 1 MB → "847 KB"
-- Megabytes: < 1 GB → "847 MB"
-- Gigabytes: < 1 TB → "847 GB"
+- Kilobytes: < 1 MB → "847.3 KB"
+- Megabytes: < 1 GB → "847.3 MB"
+- Gigabytes: < 1 TB → "847.3 GB"
 - Terabytes: >= 1 TB → "1.2 TB"
 
-Always use 1024-based units (binary), show one decimal place for GB/TB.
+Always use 1024-based units (binary). Bytes are shown as whole numbers; every larger unit shows one decimal place.
 
 ## User Interactions
 
@@ -159,7 +159,7 @@ Always use 1024-based units (binary), show one decimal place for GB/TB.
 
 ### Error Display
 Errors are handled gracefully without interrupting the user:
-- **Permission denied / IO errors during scan**: Skipped files are counted and shown as warnings in the status bar (e.g., `Scan completed in 2.3s • 5 warning(s)`) and in the entry list footer (`Warnings: 5 item(s) skipped`).
+- **Permission denied / IO errors during scan**: Skipped files are counted and shown as warnings in the status bar (e.g., `✓ 2.3s · 5 warnings`). An unreadable subdirectory is skipped with a warning; only an unreadable scan root is a fatal error.
 - **Directory not found / scan failure**: Shown inline in the entry list as `Error: <message>` in red.
 - **Deletion errors**: The deletion dialog closes and the error is shown in the status bar.
 
@@ -175,10 +175,10 @@ Errors are handled gracefully without interrupting the user:
 Progress is indeterminate — we show actual statistics as the scan proceeds without estimating completion. The entry list area shows live scan feedback:
 
 ```
- Scanning ⠹ /Users/username/Documents/Projects
+ Scanning ⠹ /Users/me/Documents/Projects
  Files: 1,234  Dirs: 42  Size: 2.4 GB
  Rate: 125 MB/s
- Current: /Users/username/Documents/Projects/node_modules
+ Current: /Users/me/Documents/Projects/node_modules
 ```
 
 The status bar also shows a compact summary with braille spinner, elapsed time, and counts:

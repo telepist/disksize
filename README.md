@@ -2,56 +2,69 @@
 
 A cross-platform Terminal User Interface (TUI) disk space analyzer inspired by TreeSize, built with Kotlin Multiplatform and Mosaic.
 
-[![Build Status](https://github.com/username/disksize/workflows/Test/badge.svg)](https://github.com/username/disksize/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![CI](https://github.com/telepist/disksize/actions/workflows/ci.yml/badge.svg)](https://github.com/telepist/disksize/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/telepist/disksize)](https://github.com/telepist/disksize/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ## Overview
 
 DiskSize helps you quickly identify which directories and files are consuming the most disk space. It provides a fast, intuitive terminal interface for navigating your filesystem and understanding space usage patterns.
 
 **Features:**
-- Fast directory scanning with real-time progress
+- Fast directory scanning with live, streaming results
 - Tree view with expandable/collapsible directory nodes
-- Visual size representation with percentage bars
-- Color-coded size indicators
-- Keyboard-driven interface with vim-style shortcuts
-- Page Up/Down, Home/End navigation
-- Cross-platform (macOS, Linux, Windows)
-- Single native binary, no dependencies
-- Interactive navigation through directory hierarchy
-- Refresh current directory with intelligent caching
-- Delete files/directories with confirmation
-- View both files and directories
+- Visual size representation with percentage bars and color-coded sizes
+- Keyboard-driven interface with vim-style shortcuts, Page Up/Down and Home/End
 - Multiple sort modes (size, name, date)
+- Refresh only the selected entry (`r`) or rescan everything (`R`)
+- Delete files and directories with confirmation (links are removed, never followed)
+- Unreadable directories are skipped and counted as warnings instead of stopping the scan
+- Single native binary with no runtime dependencies — macOS, Linux and Windows
 
 ## Quick Start
 
 ### Installation
 
-**macOS (Homebrew - coming soon):**
+**Prebuilt binaries:** download the archive for your platform from the
+[latest release](https://github.com/telepist/disksize/releases/latest):
+
+| Platform              | Download                         |
+|-----------------------|----------------------------------|
+| macOS (Apple Silicon) | `disksize-macos-arm64.tar.gz`    |
+| macOS (Intel)         | `disksize-macos-x64.tar.gz`      |
+| Linux (x64)           | `disksize-linux-x64.tar.gz`      |
+| Linux (ARM64)         | `disksize-linux-arm64.tar.gz`    |
+| Windows (x64)         | `disksize-windows-x64.zip`       |
+
 ```bash
-brew install disksize
+# Example: Linux x64
+curl -LO https://github.com/telepist/disksize/releases/latest/download/disksize-linux-x64.tar.gz
+tar -xzf disksize-linux-x64.tar.gz
+sudo mv disksize /usr/local/bin/
 ```
+
+Each release also contains `SHA256SUMS.txt` for verifying downloads. See the
+[User Manual](docs/USER_MANUAL.md#installation) for platform notes.
 
 **From source:**
 ```bash
-git clone https://github.com/username/disksize.git
+git clone https://github.com/telepist/disksize.git
 cd disksize
-make build-release
-# Binary will be in build/bin/<platform>/releaseExecutable/
+make install        # builds the release binary and copies it to INSTALL_DIR
+```
+
+`INSTALL_DIR` defaults to `/usr/local/bin`. To change it (required on Windows), create `Makefile.local`:
+```make
+INSTALL_DIR = /your/preferred/path
 ```
 
 ### Basic Usage
 
-Analyze the current directory:
 ```bash
-disksize
-```
-
-Analyze a specific directory:
-```bash
-disksize /path/to/directory
-disksize ~/Documents
+disksize                  # analyze the current directory
+disksize ~/Documents      # analyze a specific directory
+disksize --help           # show usage and key bindings
+disksize --version        # print the version
 ```
 
 ### Example Output
@@ -69,59 +82,58 @@ disksize ~/Documents
      Music/                  70.0 MB
      README.md               12.0 KB
 ──────────────────────────────────────────────────────────────────────────────
- ✓ 2.3s · 5 warnings          ↑↓ Navigate  Enter Open  s Sort  q Quit
+ ✓ 2.3s · 5 warnings  ↑↓ Navigate  Enter Open  s Sort  r Refresh/R All  Del Delete  q Quit
 ```
 
 - `▸` marks the selected entry (highlighted with a teal background)
 - `▾` expanded directory, `▸` collapsed directory (press Enter to toggle)
 - `├──` / `└──` tree connectors show hierarchy under expanded directories
 - Eighth-block bars (▏▎▍▌▋▊▉█) show relative size with sub-character precision
-- RGB color palette: size-coded text, magenta bars, teal selection highlight
 
-## What's Done
+### Keys
 
-- Recursive directory scanning with streaming progress and elapsed time
-- Tree view with expandable/collapsible directory nodes and tree-line prefixes
-- Interactive keyboard navigation (arrow keys, vim-style `hjkl`)
-- Page Up/Down and Home/End navigation
-- Sort by size, name, or date (`s` key)
-- RGB color palette with size-coded text and eighth-block precision bars
-- Teal background highlight for selected entry
-- File and directory listing with symlink detection
-- Refresh current directory with cache preservation (`r` key)
-- Delete files/directories with confirmation dialog (Delete key)
-- Deletion progress with spinner animation
-- Comprehensive error handling (permission denied, IO errors, etc.)
-- Cross-platform: macOS (ARM64/x64), Linux (x64/ARM64), Windows (x64)
-- Cross-platform `make install` / `make uninstall` with `Makefile.local` support
+| Key                | Action                                         |
+|--------------------|------------------------------------------------|
+| `↑`/`↓` or `k`/`j` | Move selection                                 |
+| `PgUp`/`PgDn`, `Home`/`End` | Move by page / jump to first or last  |
+| `Enter`            | Expand / collapse the selected directory       |
+| `→` or `l`         | Expand, or enter an already expanded directory |
+| `←` or `h`         | Collapse, or go to the parent                  |
+| `Backspace`        | Go up one level                                |
+| `s`                | Cycle sort (Size ↓ → Name ↑ → Date ↓)          |
+| `r` / `R`          | Refresh selected entry / rescan everything     |
+| `Delete`           | Delete selected entry (asks for confirmation)  |
+| `q`                | Quit                                           |
 
-## TODO
+## Roadmap
 
 - File type detection and icons
-- Multiple view modes (tree, list, details)
 - Search and filter
+- More command-line options (`--hidden`, `--max-depth`, …)
 - Export results (CSV, JSON)
-- Ignore patterns (.gitignore support)
+- Ignore patterns (`.gitignore` support)
 - Configuration file
-- Command-line options (--help, --version, --hidden, --max-depth, etc.)
 - Parallel scanning
-- In-app help system
-- Binary releases and installation packages
+- In-app help screen
+- Package manager distribution (Homebrew, Scoop, …)
+
+See [CHANGELOG.md](CHANGELOG.md) for what's in each release.
 
 ## Documentation
 
-- **[Project Plan](docs/PROJECT_PLAN.md)** - Vision, roadmap, and development approach
+- **[User Manual](docs/USER_MANUAL.md)** - End-user documentation
 - **[Architecture](docs/ARCHITECTURE.md)** - Technical design and structure
 - **[UX Design](docs/UX_DESIGN.md)** - User interface and interaction design
 - **[Testing Strategy](docs/TESTING_STRATEGY.md)** - Testing approach and guidelines
-- **[User Manual](docs/USER_MANUAL.md)** - End-user documentation
+- **[Performance Testing](docs/PERFORMANCE_TESTING.md)** - Benchmarking the scanner
+- **[Project Plan](docs/PROJECT_PLAN.md)** - Vision, roadmap, and development approach
 
 ## Development
 
 ### Prerequisites
-- JDK 11+ (required by Mosaic 0.18.0)
+- A JDK to run Gradle (17 or newer recommended)
 - Gradle 8.10+ (wrapper included)
-- Kotlin 2.2.20
+- Kotlin 2.2.20 (pulled in by Gradle)
 
 ### Project Structure
 ```
@@ -130,18 +142,21 @@ disksize/
 ├── src/
 │   ├── commonMain/         # Platform-independent code
 │   │   └── kotlin/disksize/
-│   │       ├── data/        # Repository interfaces
-│   │       ├── domain/      # Business logic & models
-│   │       ├── presentation/# UI state management
+│   │       ├── cli/         # Command-line parsing (--help, --version)
+│   │       ├── data/        # FileSystemRepository base class (shared scan/delete logic)
+│   │       ├── domain/      # Business logic, models & use cases
+│   │       ├── presentation/# ExplorerViewModel & UI state
 │   │       ├── ui/          # TUI composable components
 │   │       └── util/        # Formatting utilities
 │   ├── commonTest/         # Common tests
 │   ├── posixMain/          # Shared macOS/Linux code (entry point, POSIX repo)
+│   ├── posixTest/          # Tests against the real POSIX filesystem
 │   ├── macosArm64Main/     # macOS ARM64 platform glue
 │   ├── macosX64Main/       # macOS x64 platform glue
 │   ├── linuxX64Main/       # Linux x64 platform glue
 │   ├── linuxArm64Main/     # Linux ARM64 platform glue
-│   └── mingwX64Main/       # Windows-specific code (entry point, Win API repo)
+│   ├── mingwX64Main/       # Windows-specific code (entry point, Win API repo)
+│   └── mingwX64Test/       # Tests against the real Windows filesystem
 ├── build.gradle.kts        # Build configuration
 └── README.md               # This file
 ```
@@ -149,99 +164,72 @@ disksize/
 ### Building
 
 ```bash
-# Build debug version for current platform
-make build
-# or: ./gradlew linkDebugExecutable<Platform>
-
-# Build release version
-make build-release
-# or: ./gradlew linkReleaseExecutable<Platform>
-
-# Build for all platforms
-make build-all
+make build           # debug build for the current platform
+make build-release   # optimized release build
+make build-all       # debug builds for all five targets
 ```
+
+The version number lives in `gradle.properties` (`version=`); it is compiled into the binary and shown by `disksize --version`.
 
 ### Running
 
 **Important:** Mosaic TUI apps require a real terminal (TTY) and cannot be run through Gradle.
 
 ```bash
-# Recommended: Use Make (builds and runs)
-make run
+make run             # build and run the debug binary
+make run-release     # build and run the release binary
 
-# Or build then run manually
-make build
+# Or run a built binary directly
 ./build/bin/<platform>/debugExecutable/disksize.kexe  # macOS/Linux
 ./build/bin/mingwX64/debugExecutable/disksize.exe     # Windows
-
-# Run release version
-make run-release
 ```
 
 ### Testing
 
-We follow Test-Driven Development (TDD) with high test coverage:
+We follow Test-Driven Development (TDD):
 
 ```bash
-# Run all tests for current platform
-make test
-
-# Run tests with coverage
-make test-coverage
-
-# View coverage report
-open build/reports/kover/html/index.html
+make test            # run all tests for the current platform
 ```
+
+CI runs the test suite on Linux, macOS and Windows for every push and pull request.
 
 **Testing stack:**
 - `kotlin.test` for test framework and assertions
 - `kotlinx-coroutines-test` for async testing
 
-**Coverage goals:**
-- Overall: 80%+
-- Domain layer: 90%+
-- See [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) for details
-
-### Code Quality
-
-We maintain high code quality standards:
-- Clean code principles
-- TDD approach
-- Comprehensive test coverage
-- Clear documentation
-- Regular refactoring
+See [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) for details.
 
 ### Performance Testing
 
-Measure and track scanning performance:
+`perf-test.sh` benchmarks scanning on **macOS (Apple Silicon)**:
 
 ```bash
-# Run quick benchmark
-./perf-test.sh -s small -r 3
-
-# Create baseline
-./perf-test.sh -s medium -r 5 -o perf-results/baseline.txt
-
-# Compare after optimization
-./perf-test.sh -s medium -r 5 -b perf-results/baseline.txt
+./perf-test.sh -s small -r 3                                   # quick benchmark
+./perf-test.sh -s medium -r 5 -o perf-results/baseline.txt     # create baseline
+./perf-test.sh -s medium -r 5 -b perf-results/baseline.txt     # compare
 ```
 
-See [docs/PERFORMANCE_TESTING.md](docs/PERFORMANCE_TESTING.md) for detailed guide.
+See [docs/PERFORMANCE_TESTING.md](docs/PERFORMANCE_TESTING.md) for the detailed guide.
+
+### Releasing
+
+1. Update `version` in `gradle.properties` and add a section to `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v1.2.3 && git push origin v1.2.3`.
+3. The release workflow builds all five binaries, checks that the tag matches `disksize --version`, and publishes a GitHub release with the archives and `SHA256SUMS.txt`.
 
 ## Technology Stack
 
-- **Kotlin Multiplatform** 2.2.20 - Cross-platform development
-- **JetBrains Compose** 1.8.0 - Declarative UI framework (Compose Multiplatform)
+- **Kotlin Multiplatform** 2.2.20 - Cross-platform development (Kotlin/Native)
+- **JetBrains Compose** 1.8.0 - Compose runtime and compiler
 - **Mosaic** 0.18.0 - Terminal UI library by Jake Wharton
 - **Kotlinx Coroutines** 1.9.0 - Async/concurrency
-- **kotlin.test** - Test framework and assertions
-- **kotlinx-coroutines-test** - Coroutine test utilities
 
 ## Supported Platforms
 
 - macOS (Apple Silicon & Intel)
 - Linux (x64 & ARM64)
-- Windows (x64 via MinGW)
+- Windows (x64)
 
 ## Contributing
 
@@ -257,7 +245,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Acknowledgments
 
@@ -266,9 +254,4 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## Contact
 
-- Report issues: [GitHub Issues](https://github.com/username/disksize/issues)
-- Project documentation: [docs/](docs/)
-
----
-
-**Status:** Core features and tree navigation complete. Working on advanced features.
+- Report issues: [GitHub Issues](https://github.com/telepist/disksize/issues)

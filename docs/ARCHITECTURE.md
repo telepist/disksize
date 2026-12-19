@@ -65,6 +65,8 @@ ExplorerState (StateFlow) → UI
 
 Both scanning and deletion mutate the `FileTreeStore`. The store filters out paths deleted during an active scan, so deleted items never reappear from incoming scan snapshots.
 
+**Selective refresh (`r`)** follows a parallel path: `ScanDirectoryUseCase.refreshNode(path, store)` calls `store.beginSubtreeRefresh(path)` (sets `refreshingPath`, keeps the tree visible), rescans only that subtree via the repository, then `completeSubtreeRefresh(path, newNode)` splices the new subtree in and re-aggregates its ancestors. On failure, `clearSubtreeRefresh()` leaves the existing tree intact; if the path has vanished, the node is removed. **Full rescan (`R`)** goes through `scanInto` as above.
+
 ## Core Components
 
 ### Domain Layer
@@ -94,7 +96,8 @@ data class FileTreeState(
     val errors: List<ScanError>,
     val errorMessage: String?,
     val scanStartTimeMark: TimeSource.Monotonic.ValueTimeMark?,
-    val lastPartialScannedBytes: Long
+    val lastPartialScannedBytes: Long,
+    val refreshingPath: String?      // subtree being refreshed in place, if any
 )
 
 data class ScanResult(...)   // derived from FileTreeState for display
@@ -107,6 +110,7 @@ Reactive owner of the file tree. All mutations go through its methods:
 - `updateProgress(progress)` — update scan progress
 - `applyPartialTree(root, scannedPaths, errors)` — apply partial scan snapshot
 - `applyComplete(root, errors, durationMs)` — apply final scan result
+- `beginSubtreeRefresh(path)` / `completeSubtreeRefresh(path, newNode)` / `clearSubtreeRefresh()` — in-place refresh of one subtree
 - `removeNode(path)` — remove a deleted item
 - `setError(message)` — set scan error state
 - `restore(savedState)` — restore from navigation history
@@ -118,6 +122,7 @@ class ScanDirectoryUseCase(
     scanDispatcher: CoroutineDispatcher = Dispatchers.Default  // injectable for tests
 ) {
     suspend fun scanInto(path: String, store: FileTreeStore)   // pushes into store
+    suspend fun refreshNode(path: String, store: FileTreeStore) // selective refresh of one subtree
     fun scan(path: String): Flow<ScanStatus>                   // standalone flow
 }
 
@@ -140,9 +145,21 @@ abstract class FileSystemRepository {
 }
 ```
 
+`FileSystemRepository` is an abstract class, not an interface: it holds the shared scan, aggregation and delete logic, and platforms implement the primitives (`listDirectoryChildren`, `scanDirectoryRecursive`, `createFileNode`, `deleteFile`, `deleteDirectoryRecursive`, `deleteSymlink`).
+
+Symlink and junction rules:
+- Scanning never follows links (`lstat` on POSIX; reparse points on Windows are listed but not descended into).
+- `delete()` checks `isSymlink` before `isDirectory` and removes only the link. This matters on Windows, where a junction is reported as both a directory and a reparse point; recursing into it would delete the target's contents.
+- A subdirectory that cannot be opened is recorded as a `ScanError` (warning) and the scan continues; only an unreadable scan root is fatal.
+
 #### Platform-Specific Implementations
 - `PosixFileSystemRepository` — macOS/Linux via POSIX APIs
 - `WindowsFileSystemRepository` — Windows via Win32 APIs
+
+### CLI (`disksize.cli`)
+- `parseCommandLine(args): CliCommand` — pure parser (`Scan(path)`, `ShowHelp`, `ShowVersion`, `Error`)
+- `resolveScanPath(args, exit)` — used by both `main` functions; prints help/version/errors and exits, or returns the path to scan
+- `AppInfo.VERSION` — generated at build time from `version` in `gradle.properties`
 
 ### Presentation Layer
 
@@ -171,7 +188,7 @@ fun deriveExplorerState(tree: FileTreeState, ui: UiSelections): ExplorerState
 ### UI Layer
 
 Thin Compose wrappers with no business logic:
-- `DiskSizeApp` — collects `viewModel.state`, triggers initial scan, starts spinner, delegates key events
+- `DiskSizeApp` (in `ExplorerApp.kt`) — collects `viewModel.state`, triggers initial scan, starts spinner, delegates key events
 - `MainScreen` — receives `ExplorerState` + key handler, renders frame
 
 Pure rendering functions (take `ExplorerState`, produce `FrameLine` lists):
@@ -188,6 +205,7 @@ Pure rendering functions (take `ExplorerState`, produce `FrameLine` lists):
 src/
 ├── commonMain/           # Platform-independent code (~90%)
 │   └── kotlin/disksize/
+│       ├── cli/          # Argument parsing, help/version text
 │       ├── data/         # Repository base class, progress tracker
 │       ├── domain/       # FileTreeStore, use cases, models
 │       ├── presentation/ # ExplorerViewModel, ExplorerState, derivation
@@ -195,11 +213,13 @@ src/
 │       └── util/         # Formatting utilities
 ├── commonTest/           # Common tests
 ├── posixMain/            # Shared macOS/Linux code (entry point, POSIX repository)
+├── posixTest/            # Real-filesystem tests for macOS/Linux
 ├── macosArm64Main/       # macOS ARM64 platform glue
 ├── macosX64Main/         # macOS x64 platform glue
 ├── linuxX64Main/         # Linux x64 platform glue
 ├── linuxArm64Main/       # Linux ARM64 platform glue
-└── mingwX64Main/         # Windows-specific (entry point, Win API repository)
+├── mingwX64Main/         # Windows-specific (entry point, Win API repository)
+└── mingwX64Test/         # Real-filesystem tests for Windows (junctions, etc.)
 ```
 
 ## Concurrency Model
@@ -220,18 +240,18 @@ src/
 - **Unit Tests**: Domain logic, use cases, FileTreeStore, ExplorerViewModel, state derivation
 - **Integration Tests**: Repository with FakeFileSystemRepository
 - **Component Tests**: UI rendering functions with test data
-- **Platform Tests**: Platform-specific code on actual platforms
+- **Platform Tests**: `posixTest` and `mingwX64Test` exercise the real repositories against temporary directories (permissions, junctions)
 - ExplorerViewModel tested with `UnconfinedTestDispatcher` for synchronous execution
 
 ## Dependencies
-- **JetBrains Compose** 1.8.0: Compose Multiplatform framework
+- **JetBrains Compose** 1.8.0: Compose runtime and compiler
 - **Mosaic** 0.18.0: TUI rendering on top of Compose
 - **Kotlinx Coroutines** 1.9.0: Async/concurrency
 - **kotlin.test**: Test framework and assertions
 - **kotlinx-coroutines-test**: Coroutine test utilities
 
 ## Build Configuration
-- Separate targets for each platform
-- Shared build logic in common gradle scripts
-- Platform-specific dependencies only where needed
-- Debug and release configurations
+- One Kotlin/Native target per platform (`macosArm64`, `macosX64`, `linuxX64`, `linuxArm64`, `mingwX64`), each producing a `disksize` executable
+- The default hierarchy template is disabled; `posixMain`/`posixTest` are declared manually and shared by the macOS and Linux targets
+- `generateAppInfo` task writes `AppInfo.kt` into `build/generated/` from the project version
+- Debug and release binaries; GitHub Actions (`.github/workflows/`) run tests on every push and build release archives on `v*` tags
