@@ -21,12 +21,16 @@ class FileTreeStore {
     private val _state = MutableStateFlow(FileTreeState(rootPath = ""))
     val state: StateFlow<FileTreeState> = _state
 
-    /** Paths deleted during an active scan — filtered from incoming scan snapshots. */
-    private val deletedDuringScan = mutableSetOf<String>()
+    /**
+     * Paths deleted since the current scan or refresh started. Scanners may have listed
+     * them before the delete happened, so they are filtered from every incoming snapshot.
+     * Updated atomically because deletes and scan results arrive on different threads.
+     */
+    private val deletedPaths = MutableStateFlow<Set<String>>(emptySet())
 
     /** Reset the store for a new scan of the given path. */
     fun reset(path: String) {
-        deletedDuringScan.clear()
+        deletedPaths.value = emptySet()
         _state.value = FileTreeState(
             rootPath = path,
             scanPhase = ScanPhase.LOADING,
@@ -43,7 +47,7 @@ class FileTreeStore {
     fun applyPartialTree(root: FileNode, scannedPaths: Set<String>, errors: List<ScanError>) {
         _state.update { current ->
             current.copy(
-                rootNode = filterDeletedPaths(root),
+                rootNode = filterDeleted(root),
                 scanPhase = ScanPhase.SCANNING,
                 scannedPaths = scannedPaths,
                 errors = errors,
@@ -54,11 +58,9 @@ class FileTreeStore {
 
     /** Apply the final completed tree from the scanner. */
     fun applyComplete(root: FileNode, errors: List<ScanError>, durationMs: Long) {
-        val filtered = filterDeletedPaths(root)
-        deletedDuringScan.clear()
         _state.update { current ->
             current.copy(
-                rootNode = filtered,
+                rootNode = filterDeleted(root),
                 scanPhase = ScanPhase.COMPLETED,
                 scannedPaths = emptySet(),
                 scanProgress = null,
@@ -71,10 +73,9 @@ class FileTreeStore {
 
     /** Remove a node from the tree (e.g., after successful deletion). */
     fun removeNode(path: String) {
-        val phase = _state.value.scanPhase
-        if (phase == ScanPhase.LOADING || phase == ScanPhase.SCANNING) {
-            deletedDuringScan.add(path)
-        }
+        // Record before updating the tree: any snapshot applied after this point is filtered,
+        // and any applied before it is overwritten by the update below.
+        deletedPaths.update { it + path }
         _state.update { current ->
             current.copy(rootNode = current.rootNode?.let { removeNodeFromTree(it, path) })
         }
@@ -93,12 +94,17 @@ class FileTreeStore {
 
     /** Restore a previously saved state (e.g., from navigation history). */
     fun restore(savedState: FileTreeState) {
-        deletedDuringScan.clear()
+        deletedPaths.value = emptySet()
         _state.value = savedState
     }
 
     /** Mark that an in-place subtree refresh has started for [path]. Tree contents are preserved. */
     fun beginSubtreeRefresh(path: String) {
+        val current = _state.value
+        val nothingRunning = current.refreshingPath == null &&
+            current.scanPhase != ScanPhase.LOADING && current.scanPhase != ScanPhase.SCANNING
+        // Forget older deletions so a path re-created on disk since then shows up again.
+        if (nothingRunning) deletedPaths.value = emptySet()
         _state.update { it.copy(refreshingPath = path) }
     }
 
@@ -106,6 +112,7 @@ class FileTreeStore {
     fun completeSubtreeRefresh(path: String, newNode: FileNode) {
         _state.update { current ->
             val root = current.rootNode
+            val newNode = filterDeleted(newNode)
             val updatedRoot = when {
                 root == null -> null
                 root.path == path -> newNode
@@ -120,9 +127,10 @@ class FileTreeStore {
         _state.update { it.copy(refreshingPath = null, scanProgress = null) }
     }
 
-    private fun filterDeletedPaths(root: FileNode): FileNode {
-        if (deletedDuringScan.isEmpty()) return root
-        return stripPaths(root, deletedDuringScan)
+    private fun filterDeleted(root: FileNode): FileNode {
+        val deleted = deletedPaths.value
+        if (deleted.isEmpty()) return root
+        return stripPaths(root, deleted)
     }
 }
 

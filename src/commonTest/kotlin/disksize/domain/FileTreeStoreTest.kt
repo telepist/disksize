@@ -201,6 +201,42 @@ class FileTreeStoreTest {
     }
 
     @Test
+    fun `removeNode during a subtree refresh is not undone when the refresh completes`() {
+        val store = FileTreeStore()
+        store.reset("/test")
+        val dir = directory("/test/dir", "dir", children = listOf(
+            file("/test/dir/keep.txt", "keep.txt", 10),
+            file("/test/dir/gone.txt", "gone.txt", 20)
+        ))
+        store.applyComplete(directory("/test", "test", children = listOf(dir)), emptyList(), 0)
+
+        store.beginSubtreeRefresh("/test/dir")
+        store.removeNode("/test/dir/gone.txt")
+        // The refresh listed the directory before the delete happened.
+        store.completeSubtreeRefresh("/test/dir", dir)
+
+        val children = store.state.value.rootNode!!.children.single().children
+        assertEquals(listOf("keep.txt"), children.map { it.name })
+    }
+
+    @Test
+    fun `a path deleted earlier shows up again in a later refresh if it was re-created`() {
+        val store = FileTreeStore()
+        store.reset("/test")
+        val dir = directory("/test/dir", "dir", children = listOf(
+            file("/test/dir/a.txt", "a.txt", 10)
+        ))
+        store.applyComplete(directory("/test", "test", children = listOf(dir)), emptyList(), 0)
+        store.removeNode("/test/dir/a.txt")
+
+        // Later, nothing else running, the file was re-created on disk and the user presses r.
+        store.beginSubtreeRefresh("/test/dir")
+        store.completeSubtreeRefresh("/test/dir", dir)
+
+        assertEquals(listOf("a.txt"), store.state.value.rootNode!!.children.single().children.map { it.name })
+    }
+
+    @Test
     fun `setError sets error phase and message`() {
         val store = FileTreeStore()
         store.reset("/test")
