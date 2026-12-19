@@ -178,9 +178,23 @@ class WindowsFileSystemRepository : FileSystemRepository() {
     }
 
     override fun deleteFile(path: String) {
-        if (DeleteFileW(path) == 0) {
+        if (!retryIfReadOnly(path) { DeleteFileW(path) != 0 }) {
             throw Exception("Failed to delete file: $path")
         }
+    }
+
+    /**
+     * Runs [action]; if it fails because [path] is read-only (e.g. files under .git\objects),
+     * clears the read-only attribute and tries once more. The user has already confirmed
+     * the delete, so this matches what Explorer does after its own confirmation.
+     */
+    private inline fun retryIfReadOnly(path: String, action: () -> Boolean): Boolean {
+        if (action()) return true
+        val attrs = GetFileAttributesW(path)
+        val readOnly = FILE_ATTRIBUTE_READONLY.toUInt()
+        if (attrs == INVALID_FILE_ATTRIBUTES || (attrs and readOnly) == 0u) return false
+        if (SetFileAttributesW(path, attrs and readOnly.inv()) == 0) return false
+        return action()
     }
 
     override fun deleteSymlink(path: String) {
@@ -191,8 +205,10 @@ class WindowsFileSystemRepository : FileSystemRepository() {
         // A directory junction/symlink is removed with RemoveDirectoryW, which deletes
         // only the reparse point; DeleteFileW handles file symlinks.
         val isDirectoryLink = (attrs and FILE_ATTRIBUTE_DIRECTORY.toUInt()) != 0u
-        val ok = if (isDirectoryLink) RemoveDirectoryW(path) else DeleteFileW(path)
-        if (ok == 0) {
+        val ok = retryIfReadOnly(path) {
+            (if (isDirectoryLink) RemoveDirectoryW(path) else DeleteFileW(path)) != 0
+        }
+        if (!ok) {
             throw Exception("Failed to delete link: $path")
         }
     }
@@ -241,7 +257,7 @@ class WindowsFileSystemRepository : FileSystemRepository() {
         }
 
         // Finally, delete the directory itself
-        if (RemoveDirectoryW(path) == 0) {
+        if (!retryIfReadOnly(path) { RemoveDirectoryW(path) != 0 }) {
             throw Exception("Failed to delete directory: $path")
         }
 
