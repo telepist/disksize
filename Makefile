@@ -1,6 +1,6 @@
 # Makefile for DiskSize - Disk Space Analyzer TUI
 
-.PHONY: help build run clean build-all build-release run-release test test-coverage install uninstall check-not-root
+.PHONY: help build run clean build-all build-release run-release test install uninstall check-not-root
 
 # Detect OS and architecture
 # On Windows, rely on the OS / MSYSTEM environment variables so we don't need uname.
@@ -81,7 +81,6 @@ help:
 	@echo "  make build-release   - Build release executable for current platform"
 	@echo "  make run-release     - Build and run release version"
 	@echo "  make test            - Run all tests"
-	@echo "  make test-coverage   - Run tests and generate coverage report"
 	@echo "  make clean           - Clean build artifacts"
 	@echo "  make install         - Install release binary to $(INSTALL_DIR)"
 	@echo "  make uninstall       - Remove installed binary from $(INSTALL_DIR)"
@@ -122,11 +121,6 @@ run-release: build-release
 # Run all tests for current platform
 test:
 	$(GRADLE) $(PLATFORM_DIR)Test$(GRADLE_END)
-
-# Run tests and generate coverage report
-test-coverage:
-	$(GRADLE) $(PLATFORM_DIR)Test koverHtmlReport$(GRADLE_END)
-	@echo "Coverage report generated at build/reports/kover/html/index.html"
 
 # Clean build artifacts
 clean:
